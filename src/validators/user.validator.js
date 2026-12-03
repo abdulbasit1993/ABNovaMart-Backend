@@ -24,7 +24,9 @@ const registerUserSchema = Joi.object({
       "string.min": "Phone number should be at least 10 digits long",
       "string.max": "Phone number should not exceed 15 digits",
     }),
-  role: Joi.string().valid("ADMIN", "USER").default("USER"),
+  role: Joi.any().forbidden().messages({
+    "any.unknown": "You are not allowed to set the role field",
+  }),
 });
 
 const loginUserSchema = Joi.object({
