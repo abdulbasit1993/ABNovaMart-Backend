@@ -8,6 +8,16 @@ const {
 
 const registerUser = async (req, res) => {
   try {
+    // Defense in depth: never accept a client-supplied role, regardless of
+    // validation config. Checked before anything is written to the database.
+    if (Object.prototype.hasOwnProperty.call(req.body, "role")) {
+      return res.status(400).json({
+        success: false,
+        message: "Validation Error",
+        errors: ["You are not allowed to set the role field"],
+      });
+    }
+
     // validate user input
     const { error, value } = registerUserSchema.validate(req.body, {
       abortEarly: false,
@@ -21,7 +31,7 @@ const registerUser = async (req, res) => {
       });
     }
 
-    const { email, password, firstName, lastName, phone, role } = value;
+    const { email, password, firstName, lastName, phone } = value;
 
     const existingUser = await User.findOne({ email });
 
@@ -40,7 +50,7 @@ const registerUser = async (req, res) => {
       firstName,
       lastName,
       phone,
-      role: role || "USER",
+      role: "USER",
     });
 
     const jwtPayload = {
