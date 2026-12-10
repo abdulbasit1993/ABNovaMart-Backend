@@ -1,6 +1,9 @@
 const { Product, Category } = require("../models");
 const { createProductSchema } = require("../validators/product.validator");
-const { uploadImageBuffer } = require("../services/cloudinary.service");
+const {
+  uploadImageBuffer,
+  deleteImage,
+} = require("../services/image-storage.service");
 const { default: mongoose } = require("mongoose");
 
 exports.addNewProduct = async (req, res) => {
@@ -81,14 +84,14 @@ exports.getAllProducts = async (req, res) => {
       if (!mongoose.Types.ObjectId.isValid(categoryId)) {
         return res.status(400).json({
           success: false,
-          message: "Invalid category ID format"
+          message: "Invalid category ID format",
         });
       }
       const exists = await Category.findById(categoryId);
       if (!exists) {
         return res.status(404).json({
           success: false,
-          message: "Category not found"
+          message: "Category not found",
         });
       }
 
@@ -173,12 +176,12 @@ exports.getProductsGroupedByCategory = async (req, res) => {
 
     const grouped = await Product.aggregate([
       { $match: { isActive: true } },
-      { $sort: { created_at: -1 }},
+      { $sort: { created_at: -1 } },
       {
         $group: {
           _id: "$categoryId",
           totalProducts: { $sum: 1 },
-          products: { $push: "$$ROOT" }, 
+          products: { $push: "$$ROOT" },
         },
       },
       // keep only N products per category, keep full count for "View all (123)"
@@ -189,7 +192,9 @@ exports.getProductsGroupedByCategory = async (req, res) => {
             $map: {
               input: "$products",
               as: "p",
-              in: { $mergeObjects: ["$$p", { price: { $toDouble: "$$p.price" } }] },
+              in: {
+                $mergeObjects: ["$$p", { price: { $toDouble: "$$p.price" } }],
+              },
             },
           },
         },
@@ -203,22 +208,26 @@ exports.getProductsGroupedByCategory = async (req, res) => {
         },
       },
       { $unwind: "$category" },
-      { 
+      {
         $project: {
           _id: 0,
-          category: { _id: "$category._id", name: "$category.name", slug: "$category.slug" },
+          category: {
+            _id: "$category._id",
+            name: "$category.name",
+            slug: "$category.slug",
+          },
           totalProducts: 1,
-          products: 1
-      }
-    },
-    { $sort: { "category.name": 1 } },
+          products: 1,
+        },
+      },
+      { $sort: { "category.name": 1 } },
     ]);
 
     res.status(200).json({
       success: true,
       message: "Category-wise products fetched successfully",
       totalCategories: grouped.length,
-      data: grouped
+      data: grouped,
     });
   } catch (error) {
     res.status(500).json({
@@ -227,13 +236,14 @@ exports.getProductsGroupedByCategory = async (req, res) => {
       error: error.message,
     });
   }
-}
+};
 
 exports.deleteProduct = async (req, res) => {
   try {
     const productId = req.params.id;
 
-    const product = await Product.findByIdAndDelete(productId);
+    const product = await Product.findById(productId);
+
     if (!product) {
       return res.status(404).json({
         success: false,
@@ -241,9 +251,30 @@ exports.deleteProduct = async (req, res) => {
       });
     }
 
+    // Delete product from MongoDB
+    await Product.findByIdAndDelete(productId);
+
+    // Delete the associated images from storage
+    const imageCleanupResults = await Promise.allSettled(
+      (product.images || []).map((imageUrl) => deleteImage(imageUrl)),
+    );
+
+    const failedDeletions = imageCleanupResults.filter(
+      (result) => result.status === "rejected" || !result.value?.success,
+    );
+
+    if (failedDeletions.length > 0) {
+      console.error(
+        "Some product images could not be deleted:",
+        failedDeletions,
+      );
+    }
+
     res.status(200).json({
       success: true,
       message: "Product deleted successfully",
+      imagesDeleted: imageCleanupResults.length - failedDeletions.length,
+      imagesFailed: failedDeletions.length,
     });
   } catch (error) {
     if (error.name === "CastError") {
@@ -252,6 +283,9 @@ exports.deleteProduct = async (req, res) => {
         message: "Invalid ID format",
       });
     }
+
+    console.error("Error deleting product:", error);
+
     res.status(500).json({
       success: false,
       message: "Internal Server Error",

@@ -82,10 +82,40 @@ async function uploadImage(req, res) {
  * Delete an image from Cloudinary by its public ID.
  * @param {string} publicId - The public ID of the image to delete
  */
-async function deleteImage(publicId) {
+async function deleteImage(imageUrl) {
   try {
-    await cloudinary.uploader.destroy(publicId);
-    return { success: true };
+    const url = new URL(imageUrl);
+
+    // Only allow URLs belonging to your Cloudinary account
+    if (
+      url.hostname !== "res.cloudinary.com" ||
+      !url.pathname.startsWith(
+        `/${process.env.CLOUDINARY_CLOUD_NAME}/image/upload/`,
+      )
+    ) {
+      throw new Error("Invalid Cloudinary image URL");
+    }
+
+    const segments = url.pathname.split("/");
+
+    const uploadIndex = segments.indexOf("upload");
+
+    let publicIdSegments = segments.slice(uploadIndex + 1);
+
+    // Remove version segment (e.g. v1730000000)
+    if (/^v\d+$/.test(publicIdSegments[0])) {
+      publicIdSegments.shift();
+    }
+
+    const publicId = publicIdSegments.join("/").replace(/\.[^/.]+$/, "");
+
+    const result = await cloudinary.uploader.destroy(publicId, {
+      resource_type: "image",
+    });
+    return {
+      success: result.result === "ok" || result.result === "not found",
+      result: result.result,
+    };
   } catch (err) {
     console.error("Cloudinary delete error:", err);
     return { success: false, message: err.message };

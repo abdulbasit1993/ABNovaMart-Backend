@@ -1,4 +1,32 @@
-const Joi = require("joi");
+const BaseJoi = require("joi");
+
+// Extend Joi with a custom stringArray type that coerces FormData/Swagger strings into arrays
+const Joi = BaseJoi.extend((joi) => ({
+  type: "stringArray",
+  base: joi.array().items(joi.string()),
+  coerce: {
+    from: "string",
+    method(value) {
+      const trimmed = value.trim();
+      if (!trimmed) return { value: [] };
+
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (Array.isArray(parsed)) return { value: parsed };
+      } catch {
+        // Fallback for comma-separated values sent by Swagger UI (e.g., "tag1,tag2")
+        return {
+          value: trimmed
+            .split(",")
+            .map((tag) => tag.trim())
+            .filter(Boolean),
+        };
+      }
+
+      return { value: [trimmed] };
+    },
+  },
+}));
 
 const createProductSchema = Joi.object({
   name: Joi.string().required().messages({
@@ -23,7 +51,7 @@ const createProductSchema = Joi.object({
   }),
   images: Joi.array().items(Joi.string().uri()).optional().default([]),
   isActive: Joi.boolean().default(true),
-  tags: Joi.array().items(Joi.string()).optional().default([]),
+  tags: Joi.stringArray().optional().default([]),
 });
 
 const updateProductSchema = Joi.object({
@@ -42,9 +70,9 @@ const updateProductSchema = Joi.object({
     "number.integer": "Stock must be an integer",
   }),
   categoryId: Joi.string(),
-  images: Joi.array().items(Joi.string().uri()).optional().default([]),
+  images: Joi.array().items(Joi.string().uri()).optional(),
   isActive: Joi.boolean(),
-  tags: Joi.array().items(Joi.string()).optional().default([]),
+  tags: Joi.stringArray().optional(),
 });
 
 module.exports = { createProductSchema, updateProductSchema };
