@@ -101,11 +101,19 @@ exports.getAllProducts = async (req, res) => {
     const totalProducts = await Product.countDocuments(query);
     const totalPages = Math.ceil(totalProducts / limit);
 
-    const products = await Product.find(query)
-      .skip(skip)
-      .limit(limit)
-      .sort({ createdAt: -1 })
-      .lean();
+    const products = (
+      await Product.find(query)
+        .skip(skip)
+        .limit(limit)
+        .sort({ created_at: -1 })
+        .lean()
+    ).map((product) => ({
+      ...product,
+      price:
+        product.price != null
+          ? parseFloat(product.price.toString())
+          : product.price,
+    }));
 
     res.status(200).json({
       success: true,
