@@ -14,4 +14,4 @@ services:
     env_file:
       - .env
 
-    command: npm run dev
+    command: npm start
