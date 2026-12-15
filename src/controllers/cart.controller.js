@@ -34,7 +34,7 @@ const buildCartResponse = async (cart) => {
       productId: item.productId._id,
       product: item.productId,
       quantity: item.quantity,
-      price: item.price,
+      price: priceNumber,
     };
   });
 

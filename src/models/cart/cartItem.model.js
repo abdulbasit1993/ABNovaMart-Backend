@@ -26,6 +26,13 @@ const cartItemSchema = new mongoose.Schema(
   },
 );
 
+cartItemSchema.set("toJSON", {
+  transform: (_doc, ret) => {
+    if (ret.price != null) ret.price = parseFloat(ret.price.toString());
+    return ret;
+  },
+});
+
 cartItemSchema.index({ cartId: 1, productId: 1 }, { unique: true });
 
 export const CartItem = mongoose.model("CartItem", cartItemSchema);
