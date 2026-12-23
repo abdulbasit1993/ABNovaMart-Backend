@@ -26,5 +26,14 @@ const orderItemSchema = new mongoose.Schema(
   },
 );
 
+orderItemSchema.set("toJSON", {
+  transform: (_doc, ret) => {
+    if (ret.price != null) {
+      ret.price = parseFloat(ret.price.toString());
+    }
+    return ret;
+  },
+});
+
 orderItemSchema.index({ orderId: 1, productId: 1 }, { unique: true });
 export const OrderItem = mongoose.model("OrderItem", orderItemSchema);
