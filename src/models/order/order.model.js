@@ -37,4 +37,13 @@ const orderSchema = new mongoose.Schema(
   },
 );
 
+orderSchema.set("toJSON", {
+  transform: (_doc, ret) => {
+    if (ret.totalAmount != null) {
+      ret.totalAmount = parseFloat(ret.totalAmount.toString());
+    }
+    return ret;
+  },
+});
+
 export const Order = mongoose.model("Order", orderSchema);
