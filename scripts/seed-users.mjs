@@ -9,6 +9,9 @@ const REG_ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 const DEMO_ADMIN_EMAIL =
   process.env.DEMO_ADMIN_EMAIL || "admintest212@yopmail.com";
 const DEMO_ADMIN_PASSWORD = process.env.DEMO_ADMIN_PASSWORD || "12345678";
+const DEMO_USER_EMAIL =
+  process.env.DEMO_USER_EMAIL || "usertest212@yopmail.com";
+const DEMO_USER_PASSWORD = process.env.DEMO_USER_PASSWORD || "12345678";
 
 if (!DATABASE_URL || !REG_ADMIN_EMAIL || !REG_ADMIN_PASSWORD) {
   console.error(
@@ -17,14 +20,18 @@ if (!DATABASE_URL || !REG_ADMIN_EMAIL || !REG_ADMIN_PASSWORD) {
   process.exit(1);
 }
 
-if (REG_ADMIN_PASSWORD.length < 6 || DEMO_ADMIN_PASSWORD.length < 6) {
-  console.error("❌ Admin passwords must be at least 6 characters long.");
+if (
+  REG_ADMIN_PASSWORD.length < 6 ||
+  DEMO_ADMIN_PASSWORD.length < 6 ||
+  DEMO_USER_PASSWORD.length < 6
+) {
+  console.error("❌ Passwords must be at least 6 characters long.");
   process.exit(1);
 }
 
 const SALT_ROUNDS = 10;
 
-const adminsToSeed = [
+const usersToSeed = [
   {
     label: "Demo ADMIN",
     email: DEMO_ADMIN_EMAIL.toLowerCase().trim(),
@@ -47,26 +54,40 @@ const adminsToSeed = [
     isVerified: true,
     resetOnSeed: false, // Only inserts once; won't overwrite your real account
   },
+  {
+    label: "Demo USER",
+    email: DEMO_USER_EMAIL.toLowerCase().trim(),
+    plainPassword: DEMO_USER_PASSWORD,
+    firstName: "Demo",
+    lastName: "User",
+    phone: "0000000002",
+    role: "USER",
+    isVerified: true,
+    resetOnSeed: true, // Always resets demo credentials on deploy/seed
+  },
 ];
 
-async function upsertAdmin(admin) {
-  const hashedPassword = await bcrypt.hash(admin.plainPassword, SALT_ROUNDS);
+async function upsertUser(seedUser) {
+  const hashedPassword = await bcrypt.hash(
+    seedUser.plainPassword,
+    SALT_ROUNDS,
+  );
 
   const payload = {
-    email: admin.email,
+    email: seedUser.email,
     password: hashedPassword,
-    role: "ADMIN",
-    firstName: admin.firstName,
-    lastName: admin.lastName,
-    phone: admin.phone,
-    isVerified: admin.isVerified,
+    role: seedUser.role,
+    firstName: seedUser.firstName,
+    lastName: seedUser.lastName,
+    phone: seedUser.phone,
+    isVerified: seedUser.isVerified,
   };
 
-  const updateOp = admin.resetOnSeed
+  const updateOp = seedUser.resetOnSeed
     ? { $set: payload }
     : { $setOnInsert: payload };
 
-  return User.findOneAndUpdate({ email: admin.email }, updateOp, {
+  return User.findOneAndUpdate({ email: seedUser.email }, updateOp, {
     new: true,
     upsert: true,
     runValidators: true,
@@ -75,20 +96,20 @@ async function upsertAdmin(admin) {
 }
 
 async function main() {
-  console.log("🌱 Seeding ADMIN users...");
+  console.log("🌱 Seeding ADMIN and demo USER accounts...");
   await mongoose.connect(DATABASE_URL);
   console.log("✅ Connected to MongoDB");
 
   try {
-    for (const admin of adminsToSeed) {
-      const user = await upsertAdmin(admin);
+    for (const seedUser of usersToSeed) {
+      const user = await upsertUser(seedUser);
 
       console.log(
-        `✅ Seeded ${admin.label}: ${user.email} | role=${user.role} | _id=${user._id}`,
+        `✅ Seeded ${seedUser.label}: ${user.email} | role=${user.role} | _id=${user._id}`,
       );
     }
 
-    console.log("🎉 Done seeding ADMIN users.");
+    console.log("🎉 Done seeding ADMIN and demo USER accounts.");
   } catch (error) {
     console.error("Seeding failed: ", error?.message || error);
 

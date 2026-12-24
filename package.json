@@ -4,6 +4,8 @@
   "description": "",
   "main": "index.js",
   "scripts": {
+    "seed": "node scripts/seed-users.mjs",
+    "prestart": "npm run seed",
     "start": "node index.js",
     "dev": "nodemon index.js"
   },
